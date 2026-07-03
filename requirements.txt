@@ -1,0 +1,5 @@
+
+seabreeze
+pyusb
+numpy
+pytest
