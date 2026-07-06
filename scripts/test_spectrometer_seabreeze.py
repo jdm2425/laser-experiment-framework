@@ -1,9 +1,7 @@
 # scripts/test_spectrometer_seabreeze.py
 """
 Test script for Ocean spectrometer using the OceanSpectrometerDriver.
-Safe: connects, acquires one spectrum (or averages), saves CSV + JSON metadata, and disconnects.
-Run:
-  python scripts\test_spectrometer_seabreeze.py --integration_ms 200 --averages 1
+Saves a spectrum and verifies it can be loaded with load_spectrum_csv.
 """
 import argparse
 from pathlib import Path
@@ -13,7 +11,7 @@ import logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 from experiment.hardware.drivers.ocean_seabreeze import OceanSpectrometerDriver
-from experiment.data.saving import save_spectrum_csv
+from experiment.data.saving import save_spectrum_csv, load_spectrum_csv
 
 def main():
     p = argparse.ArgumentParser()
@@ -36,11 +34,24 @@ def main():
         tstamp = datetime.utcnow().strftime("%Y%m%dT%H%M%S")
         csv_path = outdir / f"spectrum_{tstamp}.csv"
 
-        save_spectrum_csv(csv_path, spectrum.wavelengths, spectrum.intensities, metadata=spectrum.metadata)
+        # Save; pass metadata so some fields appear in the CSV header
+        save_spectrum_csv(csv_path, spectrum.wavelengths, spectrum.intensities, metadata={
+            "integration_time_ms": spectrum.integration_time_ms,
+            "n_averages": spectrum.n_averages,
+            "saved_at": spectrum.timestamp_iso,
+            "device": {"serial": info.serial},
+            **(spectrum.metadata or {})
+        })
         print("Saved CSV:", csv_path)
-        print("Saved metadata:", csv_path.with_suffix(".json"))
-        print("First 5 wavelengths:", spectrum.wavelengths[:5])
-        print("First 5 intensities:", spectrum.intensities[:5])
+        print("Saved metadata sidecar:", csv_path.with_suffix(".json"))
+
+        # Immediately re-load to verify header parsing
+        wl, it, meta = load_spectrum_csv(csv_path)
+        print("Loaded CSV header metadata (parsed):")
+        for k, v in meta.items():
+            print("  ", k, ":", v)
+        print("Sample data: first 5 wavelengths:", wl[:5])
+        print("Sample data: first 5 intensities:", it[:5])
 
     except Exception as e:
         print("Unexpected error:", e)
